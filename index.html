@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alcohol Matching Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;600;700&display=swap');
+        
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .card:hover:not(.matched):not(.selected) {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+
+        .card.selected {
+            background-color: #3b82f6 !important;
+            color: white !important;
+            border-color: #2563eb !important;
+            transform: scale(1.05);
+        }
+
+        .card.matched {
+            background-color: #10b981 !important;
+            color: white !important;
+            border-color: #059669 !important;
+            cursor: default;
+            opacity: 0.7;
+        }
+
+        .card.error {
+            background-color: #ef4444 !important;
+            color: white !important;
+            border-color: #dc2626 !important;
+            animation: shake 0.5s;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        .structure-svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <canvas id="confetti-canvas"></canvas>
+
+    <div class="max-w-5xl mx-auto bg-white rounded-3xl shadow-2xl overflow-hidden border border-sky-100">
+        <!-- Header -->
+        <div class="bg-sky-600 p-6 text-white text-center relative">
+            <h1 class="text-3xl font-bold">Thử Thách Alcohol</h1>
+            <p class="mt-2 text-sky-100">Nối tên gọi với công thức cấu tạo tương ứng</p>
+            
+            <div class="absolute right-6 top-6 flex space-x-2">
+                <button id="musicToggle" class="p-2 bg-sky-500 rounded-full hover:bg-sky-400 transition-colors">
+                    <svg id="musicOnIcon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path></svg>
+                    <svg id="musicOffIcon" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" clip-rule="evenodd"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Area -->
+        <div class="p-6 md:p-10">
+            <div id="game-board" class="grid grid-cols-2 gap-8">
+                <!-- Column 1: Names -->
+                <div id="names-column" class="space-y-4">
+                    <h3 class="text-lg font-bold text-gray-500 uppercase tracking-wider mb-4 text-center">Tên gọi</h3>
+                    <!-- Dynamic content -->
+                </div>
+
+                <!-- Column 2: Formulas -->
+                <div id="formulas-column" class="space-y-4">
+                    <h3 class="text-lg font-bold text-gray-500 uppercase tracking-wider mb-4 text-center">Công thức cấu tạo</h3>
+                    <!-- Dynamic content -->
+                </div>
+            </div>
+
+            <!-- Win Message -->
+            <div id="win-screen" class="hidden text-center py-10 animate-bounce">
+                <h2 class="text-4xl font-bold text-green-600 mb-4">Chúc mừng! 🎉</h2>
+                <p class="text-gray-600 mb-6">Bạn đã nối đúng tất cả các alcohol.</p>
+                <button onclick="resetGame()" class="px-8 py-3 bg-sky-600 text-white rounded-full font-bold hover:bg-sky-700 transition-colors shadow-lg">
+                    Chơi lại
+                </button>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="bg-gray-50 p-4 text-center text-sm text-gray-400">
+            Mẹo: Chọn 1 tên và 1 công thức để ghép cặp.
+        </div>
+    </div>
+
+    <script>
+        const alcohols = [
+            { id: 1, name: "Methanol", formula: "CH₃-OH" },
+            { id: 2, name: "Ethanol", formula: "CH₃-CH₂-OH" },
+            { id: 3, name: "Propan-1-ol", formula: "CH₃-CH₂-CH₂-OH" },
+            { id: 4, name: "Propan-2-ol", formula: "CH₃-CH(OH)-CH₃" },
+            { id: 5, name: "Isobutyl alcohol", formula: "(CH₃)₂CH-CH₂-OH" },
+            { id: 6, name: "Benzyl alcohol", formula: "C₆H₅-CH₂-OH" },
+            { id: 7, name: "Allyl alcohol", formula: "CH₂=CH-CH₂-OH" }
+        ];
+
+        let selectedName = null;
+        let selectedFormula = null;
+        let matchedCount = 0;
+        let audioContext = null;
+        let backgroundMusicNode = null;
+        let isMusicPlaying = false;
+
+        // Initialize Sound Effects
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playSound(freq, type = 'sine', duration = 0.2) {
+            if (!audioContext) return;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioContext.currentTime);
+            gain.gain.setValueAtTime(0.1, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.start();
+            osc.stop(audioContext.currentTime + duration);
+        }
+
+        function playSuccess() {
+            playSound(523.25, 'triangle', 0.15); // C5
+            setTimeout(() => playSound(659.25, 'triangle', 0.15), 100); // E5
+        }
+
+        function playError() {
+            playSound(150, 'sawtooth', 0.3);
+        }
+
+        function toggleMusic() {
+            initAudio();
+            if (isMusicPlaying) {
+                if (backgroundMusicNode) backgroundMusicNode.stop();
+                isMusicPlaying = false;
+                document.getElementById('musicOnIcon').classList.add('hidden');
+                document.getElementById('musicOffIcon').classList.remove('hidden');
+            } else {
+                startBackgroundMusic();
+                isMusicPlaying = true;
+                document.getElementById('musicOnIcon').classList.remove('hidden');
+                document.getElementById('musicOffIcon').classList.add('hidden');
+            }
+        }
+
+        function startBackgroundMusic() {
+            const bufferSize = audioContext.sampleRate * 2;
+            const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+            const data = buffer.getChannelData(0);
+            
+            // Simple procedural ambient pad
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.sin(i * 0.005) * 0.05 + Math.sin(i * 0.002) * 0.02;
+            }
+
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            const lowPass = audioContext.createBiquadFilter();
+            lowPass.type = 'lowpass';
+            lowPass.frequency.value = 400;
+            
+            source.connect(lowPass);
+            lowPass.connect(audioContext.destination);
+            source.start();
+            backgroundMusicNode = source;
+        }
+
+        function shuffle(array) {
+            return array.sort(() => Math.random() - 0.5);
+        }
+
+        function createCard(text, id, type) {
+            const card = document.createElement('div');
+            card.className = `card p-4 bg-white border-2 border-sky-100 rounded-xl text-center shadow-sm font-semibold text-gray-700`;
+            card.dataset.id = id;
+            card.dataset.type = type;
+            
+            // Format chemical formula
+            if (type === 'formula') {
+                card.innerHTML = text.replace(/(\d+)/g, '<sub>$1</sub>');
+            } else {
+                card.innerText = text;
+            }
+
+            card.onclick = () => handleCardClick(card);
+            return card;
+        }
+
+        function handleCardClick(card) {
+            initAudio();
+            if (card.classList.contains('matched') || card.classList.contains('selected')) return;
+
+            const type = card.dataset.type;
+
+            if (type === 'name') {
+                if (selectedName) selectedName.classList.remove('selected');
+                selectedName = card;
+                card.classList.add('selected');
+            } else {
+                if (selectedFormula) selectedFormula.classList.remove('selected');
+                selectedFormula = card;
+                card.classList.add('selected');
+            }
+
+            if (selectedName && selectedFormula) {
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            const id1 = selectedName.dataset.id;
+            const id2 = selectedFormula.dataset.id;
+
+            if (id1 === id2) {
+                // Correct match
+                selectedName.classList.remove('selected');
+                selectedFormula.classList.remove('selected');
+                selectedName.classList.add('matched');
+                selectedFormula.classList.add('matched');
+                playSuccess();
+                selectedName = null;
+                selectedFormula = null;
+                matchedCount++;
+                
+                if (matchedCount === alcohols.length) {
+                    showWinScreen();
+                }
+            } else {
+                // Wrong match
+                const n = selectedName;
+                const f = selectedFormula;
+                n.classList.add('error');
+                f.classList.add('error');
+                playError();
+                
+                selectedName = null;
+                selectedFormula = null;
+
+                setTimeout(() => {
+                    n.classList.remove('selected', 'error');
+                    f.classList.remove('selected', 'error');
+                }, 500);
+            }
+        }
+
+        function showWinScreen() {
+            document.getElementById('game-board').classList.add('hidden');
+            document.getElementById('win-screen').classList.remove('hidden');
+            triggerConfetti();
+        }
+
+        function resetGame() {
+            matchedCount = 0;
+            selectedName = null;
+            selectedFormula = null;
+            document.getElementById('game-board').classList.remove('hidden');
+            document.getElementById('win-screen').classList.add('hidden');
+            initBoard();
+        }
+
+        function initBoard() {
+            const namesCol = document.getElementById('names-column');
+            const formulasCol = document.getElementById('formulas-column');
+            
+            // Clear current
+            namesCol.querySelectorAll('.card').forEach(c => c.remove());
+            formulasCol.querySelectorAll('.card').forEach(c => c.remove());
+
+            const shuffledNames = shuffle([...alcohols]);
+            const shuffledFormulas = shuffle([...alcohols]);
+
+            shuffledNames.forEach(a => {
+                namesCol.appendChild(createCard(a.name, a.id, 'name'));
+            });
+
+            shuffledFormulas.forEach(a => {
+                formulasCol.appendChild(createCard(a.formula, a.id, 'formula'));
+            });
+        }
+
+        // Simple Confetti effect
+        function triggerConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const pieces = [];
+            const count = 150;
+            const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+
+            for (let i = 0; i < count; i++) {
+                pieces.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height - canvas.height,
+                    size: Math.random() * 8 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speed: Math.random() * 3 + 2,
+                    angle: Math.random() * 360
+                });
+            }
+
+            function update() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.y += p.speed;
+                    p.angle += 1;
+                    ctx.fillStyle = p.color;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(p.angle * Math.PI / 180);
+                    ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+                    ctx.restore();
+                });
+                if (pieces[0].y < canvas.height + 100) {
+                    requestAnimationFrame(update);
+                }
+            }
+            update();
+        }
+
+        document.getElementById('musicToggle').onclick = toggleMusic;
+
+        window.onload = initBoard;
+    </script>
+</body>
+</html>
